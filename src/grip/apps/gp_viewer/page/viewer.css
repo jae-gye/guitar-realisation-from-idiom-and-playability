@@ -268,6 +268,14 @@ body.mixer-open:not(.details-open) #mixer-drawer { border-top: none; max-height:
 .fretboard-mark-current { fill: #d62828; stroke: #d62828; }
 .fretboard-mark-previous, .fretboard-mark-selected { fill: #e05a00; stroke: #e05a00; }
 .fretboard-mark-next { fill: #2a9d3a; stroke: #2a9d3a; }
+/* Bigrams view: where the picked interval can sit, by the model's best verdict there (blue while blind) */
+.fretboard-mark-option-comfy { fill: #2a9d3a; stroke: #2a9d3a; }
+.fretboard-mark-option-stretch { fill: #d99a00; stroke: #d99a00; }
+.fretboard-mark-option-hand_moves { fill: #8a8f98; stroke: #8a8f98; }
+.fretboard-mark-option-blind { fill: #2f6fed; stroke: #2f6fed; }
+/* Click targets (only drawn where the fretboard is clickable) */
+.fretboard-spot { fill: transparent; cursor: pointer; }
+.fretboard-spot:hover { fill: rgba(47, 111, 237, 0.18); }
 /* After the colours, so a ring stays unfilled */
 .fretboard-open-mark { fill: none; stroke-width: 2.5; }
 .fretboard-finger { font: 600 11px system-ui, sans-serif; fill: #fff; text-anchor: middle; pointer-events: none; }
@@ -307,6 +315,44 @@ body.catalogue-mode #main, body.catalogue-mode #right-column { display: none; }
 body.catalogue-mode #subtitle, body.catalogue-mode #realisation-select, body.catalogue-mode .popover-anchor,
 body.catalogue-mode #edit-button, body.catalogue-mode #save-button, body.catalogue-mode #bars-box,
 body.catalogue-mode #entries-toggle { display: none; }
+
+/* ---- Bigrams view (bigram_view.mjs) ---- */
+#bigram-view { display: none; flex: 1; min-width: 0; min-height: 0; flex-direction: column; gap: 10px; padding: 12px; overflow: auto; }
+body.bigram-mode #bigram-view { display: flex; }
+body.bigram-mode #main, body.bigram-mode #right-column { display: none; }
+/* Tab-view controls mean nothing in the Bigrams view */
+body.bigram-mode #subtitle, body.bigram-mode #realisation-select, body.bigram-mode .popover-anchor,
+body.bigram-mode #edit-button, body.bigram-mode #save-button, body.bigram-mode #bars-box,
+body.bigram-mode #entries-toggle, body.bigram-mode #flag-button { display: none; }
+#bigram-fretboard { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 12px; }
+#bigram-fretboard svg { display: block; width: 100%; height: auto; max-height: 240px; }
+#bigram-controls, #bigram-intervals { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#bigram-intervals[hidden] { display: none; }
+#bigram-current { min-width: 200px; }
+#bigram-controls .check { display: inline-flex; align-items: center; gap: 4px; }
+#bigram-intervals button { min-width: 44px; justify-content: center; padding: 4px 8px; font-family: ui-monospace, monospace; border-bottom-width: 3px; }
+#bigram-intervals button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+#bigram-intervals button.best-comfy { border-bottom-color: #2a9d3a; }
+#bigram-intervals button.best-stretch { border-bottom-color: #d99a00; }
+#bigram-intervals button.best-hand_moves { border-bottom-color: #8a8f98; }
+#bigram-body { display: flex; gap: 16px; align-items: flex-start; min-height: 0; }
+#bigram-rows-pane { flex: 1; min-width: 0; }
+#bigram-rows-hint { margin: 0 0 6px; }
+#bigram-rows { border-collapse: collapse; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); font-size: 13px; }
+#bigram-rows[hidden] { display: none; }
+#bigram-rows th { text-align: left; font-weight: 500; color: var(--muted); font-size: 12px; }
+#bigram-rows th, #bigram-rows td { padding: 4px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+#bigram-rows td.number { font-family: ui-monospace, monospace; text-align: right; }
+#bigram-rows tr.disagrees { background: var(--highlight-soft); }
+#bigram-rows button { padding: 2px 8px; font-size: 12px; }
+.bigram-mark button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); }
+.bigram-verdict { font-size: 11px; padding: 1px 7px; border-radius: 999px; color: #fff; }
+.bigram-verdict.verdict-comfy { background: #2a9d3a; }
+.bigram-verdict.verdict-stretch { background: #d99a00; }
+.bigram-verdict.verdict-hand_moves { background: #8a8f98; }
+#bigram-phrase-pane { flex: none; display: flex; flex-direction: column; gap: 6px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; max-width: 50%; overflow-x: auto; }
+#bigram-phrase { font-size: 13px; overflow: visible; max-width: none; }
+
 .mini-tab { margin: 0; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space: pre; color: var(--text); overflow: hidden; width: max-content; max-width: 100%; }
 .path-text { font-family: ui-monospace, monospace; }
 

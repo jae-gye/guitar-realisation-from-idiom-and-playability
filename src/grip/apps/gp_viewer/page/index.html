@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GRIP viewer</title>
-<!-- Styles: viewer.css · script: viewer.mjs (imports annotate, catalogue_view, file_picker, flags, optimiser_view, piano_roll, stitch, storage_browser, transport, fretboard, track_mixer, choices_to_tex) -->
+<!-- Styles: viewer.css · script: viewer.mjs (imports annotate, bigram_view, catalogue_view, file_picker, flags, optimiser_view, piano_roll, stitch, storage_browser, transport, fretboard, track_mixer, choices_to_tex) -->
 <link rel="stylesheet" href="/viewer.css">
 </head>
 <body>
@@ -62,11 +62,12 @@
       <button id="run-button" class="primary wide" disabled>Optimise</button>
     </div>
   </div>
-  <!-- Song view / catalogue view (once a catalogue is picked) / Optimiser view (once a song is open) -->
+  <!-- Song view / catalogue view (once a catalogue is picked) / Optimiser view (once a song is open) / Bigrams view (v2) -->
   <div id="view-switch" class="segmented" role="tablist">
     <button type="button" data-view="song" aria-pressed="true">Song</button>
     <button type="button" data-view="catalogue" aria-pressed="false" disabled title="Pick a catalogue first (top bar, left)">Catalogue</button>
     <button type="button" data-view="optimiser" aria-pressed="false" disabled title="Turn the lr-knob on the bars in the Bars box">Optimiser</button>
+    <button type="button" data-view="bigrams" aria-pressed="false" title="The v2 bigram table: build a phrase note by note, see what the fretting hand model says, mark bigrams">Bigrams</button>
   </div>
   <select id="realisation-select" disabled title="Realisation of the open run"></select>
   <!-- Entries overlay (stitch.mjs): which catalogue entries the tab on screen is made of -->
@@ -244,6 +245,37 @@
           <div id="catalogue-family"></div>
           <div id="catalogue-occurrences"></div>
         </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Bigrams view (bigram_view.mjs): the v2 bigram table, one note at a time. Fretboard, controls, the next
+       note's intervals, then every way to play the picked interval beside the phrase so far -->
+  <section id="bigram-view">
+    <div id="bigram-fretboard"></div>
+    <div id="bigram-controls">
+      <strong id="bigram-current">Click a spot on the fretboard to start</strong>
+      <div id="bigram-fingers" class="segmented" title="The first note's finger (later notes get theirs from the row you pick)">
+        <button type="button" data-finger="1" aria-pressed="false" disabled>index</button>
+        <button type="button" data-finger="2" aria-pressed="false" disabled>middle</button>
+        <button type="button" data-finger="3" aria-pressed="false" disabled>ring</button>
+        <button type="button" data-finger="4" aria-pressed="false" disabled>pinky</button>
+      </div>
+      <button id="bigram-undo" type="button" disabled title="Back to the phrase before the last change">Undo</button>
+      <button id="bigram-clear" type="button" disabled title="Empty the phrase">Clear</button>
+      <label class="check" title="Hide what the model says and stop sorting by price: mark each bigram before you see its verdict"><input type="checkbox" id="bigram-blind"> blind</label>
+      <span id="bigram-marks-summary" class="hint"></span>
+    </div>
+    <div id="bigram-intervals" hidden></div>
+    <div id="bigram-body">
+      <div id="bigram-rows-pane">
+        <p id="bigram-rows-hint" class="hint"></p>
+        <table id="bigram-rows" hidden><thead></thead><tbody></tbody></table>
+      </div>
+      <div id="bigram-phrase-pane">
+        <span class="hint">Phrase so far</span>
+        <pre id="bigram-phrase" class="mini-tab"></pre>
+        <div id="bigram-phrase-total" class="hint"></div>
       </div>
     </div>
   </section>

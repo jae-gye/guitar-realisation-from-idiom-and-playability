@@ -1,0 +1,11 @@
+# Optimiser run v2.0: what the v2 bigram table reads (docs/design_spec_v2.md). Read by
+# src/grip/pipelines/optimiser_run.py (load_run_config). The four pointers name other config files (paths from
+# the repo root). No search settings yet: the v2 search doesn't exist. For now only the gp_viewer's Bigrams
+# view uses this file.
+version: "2.0"
+
+# Which guitar, hand, cost knobs and GP parser
+guitar_setup: configs/core/guitar_setup/default.yaml
+hand_profile: configs/core/hand_profile/default.yaml
+cost_config: configs/optimiser/optimiser_cost_v2.0.yaml
+gp_parser_config: configs/formats/gp_parser_v0.1.yaml

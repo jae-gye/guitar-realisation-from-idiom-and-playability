@@ -27,6 +27,7 @@ from grip.core.paths import repo_root
 REPO_ROOT = repo_root()
 TOY_DATASET_ROOT = REPO_ROOT / "externals/parsers/alphaTab/packages/alphatab/test-data/guitarpro5"
 RUN_CONFIG = REPO_ROOT / "configs/optimiser/optimiser_run_v1.2.yaml"
+BIGRAM_RUN_CONFIG = REPO_ROOT / "configs/optimiser/optimiser_run_v2.0.yaml"
 STARTUP_TIMEOUT_SECONDS = 30
 # A real GP file in the toy dataset: bar 2 ends with a single-note hammer-on
 TOY_GP_FILE = "hammer.gp5"
@@ -183,11 +184,14 @@ def viewer(tmp_path_factory) -> dict[str, Any]:
         "paths": {"storage_root": str(storage), "optimiser_run_config": str(RUN_CONFIG),
                   "reference_set_folder": str(folder / "reference_set"), "alphatab_dist": str(alphatab_dist),
                   "flags_file": str(folder / "flags/track_flags.json"),
-                  "optimiser_presets_folder": str(folder / "presets")},
+                  "optimiser_presets_folder": str(folder / "presets"),
+                  "bigram_run_config": str(BIGRAM_RUN_CONFIG),
+                  "bigram_marks_file": str(folder / "calibration/bigram_marks.json")},
         "alphatab": {"text_encoding": "windows-1252", "soundfont": "soundfont/sonivox.sf2"},
         "browse_list": {"page_size": 2},
         "browser": {"index_max_age_seconds": 0, "recent_count": 10, "hidden_name_endings": [".gp2tokens2gp.gp5"]},
         "catalogue": {"path_page_size": 50, "occurrence_page_size": 10, "builds_kept_open": 2, "player_tempo_bpm": 90},
+        "bigrams": {"largest_interval": 5},
         "gp_files": {"allowed_extensions": [".gp3", ".gp4", ".gp5", ".gpx", ".gp"]},
         "midi_files": {"allowed_extensions": [".mid", ".midi"]},
     }
@@ -610,6 +614,50 @@ def test_preset_saves_the_overrides_once_and_refuses_bad_requests(viewer):
     assert post(viewer, "/api/optimiser/preset", {"name": "../escape", "overrides": overrides})[0] == 400
     assert post(viewer, "/api/optimiser/preset", {"name": "empty", "overrides": {}})[0] == 400
     assert post(viewer, "/api/optimiser/preset", {"name": "unknown", "overrides": {"nope": 1}})[0] == 400
+
+
+# ---- the Bigrams view ----
+
+def test_bigrams_next_lists_every_way_to_play_each_interval(viewer):
+    status, _, body, _ = get(viewer, "/api/bigrams/next", string=1, fret=12, finger=1)
+    reply = json.loads(body)
+    assert status == 200 and reply["note"] == {"string": 1, "fret": 12, "finger": 1, "pitch": 76}
+    # The config's largest interval is 5: −5 … +5, all playable from string 1 fret 12
+    assert [entry["interval"] for entry in reply["intervals"]] == list(range(-5, 6))
+    rows = {(row["string"], row["fret"], row["finger"]): row
+            for row in next(entry for entry in reply["intervals"] if entry["interval"] == 2)["rows"]}
+    # +2 on string 1 = fret 14: comfy with the middle finger, a hand shift with the index (same finger, new fret)
+    assert rows[(1, 14, 2)]["verdict"] == "comfy" and rows[(1, 14, 2)]["price"] == 0
+    assert rows[(1, 14, 1)]["verdict"] == "hand_moves" and rows[(1, 14, 1)]["state"] == "same_finger"
+    # The same pitch one string over, every finger listed there too
+    assert {finger for string, fret, finger in rows if (string, fret) == (2, 19)} == {1, 2, 3, 4}
+
+
+def test_bigrams_next_refuses_notes_that_cannot_be(viewer):
+    assert get(viewer, "/api/bigrams/next", string=7, fret=1, finger=1)[0] == 400
+    assert get(viewer, "/api/bigrams/next", string=1, fret=0, finger=1)[0] == 400  # an open string has no finger
+    assert get(viewer, "/api/bigrams/next", string=1, fret=5, finger=0)[0] == 400
+    assert get(viewer, "/api/bigrams/next", string=1)[0] == 400
+
+
+def test_mark_a_bigram_then_take_the_mark_away(viewer):
+    previous, comfy_next, shift_next = ({"string": 1, "fret": 12, "finger": 1}, {"string": 1, "fret": 14, "finger": 2},
+                                        {"string": 1, "fret": 14, "finger": 1})
+    # Agreeing with the model on one bigram, disagreeing on another
+    assert post(viewer, "/api/bigrams/mark", {"previous": previous, "next": comfy_next, "mark": "comfy"})[0] == 200
+    status, reply = post(viewer, "/api/bigrams/mark", {"previous": previous, "next": shift_next, "mark": "comfy"})
+    assert status == 200 and (reply["marked"], reply["disagree"]) == (2, 1)
+    assert reply["marks"]["1:12:1>1:14:2"]["agrees"] and not reply["marks"]["1:12:1>1:14:1"]["agrees"]
+    # The marks page load: the same, with the guitar the view draws; and the file on disk
+    loaded = json.loads(get(viewer, "/api/bigrams/marks")[2])
+    assert loaded["marked"] == 2 and loaded["guitar"]["highest_fret"] == 24 and len(loaded["guitar"]["tuning"]) == 6
+    saved = json.loads((viewer["folder"] / "calibration/bigram_marks.json").read_text())["marks"]
+    assert [(record["bigram"], record["mark"]) for record in saved] == [("1:12:1>1:14:1", "comfy"), ("1:12:1>1:14:2", "comfy")]
+    # null takes a mark away; an unknown mark is refused
+    for next_note in (comfy_next, shift_next):
+        status, reply = post(viewer, "/api/bigrams/mark", {"previous": previous, "next": next_note, "mark": None})
+    assert status == 200 and reply["marked"] == 0
+    assert post(viewer, "/api/bigrams/mark", {"previous": previous, "next": comfy_next, "mark": "fine"})[0] == 400
 
 
 def test_unknown_post_route_is_404(viewer):

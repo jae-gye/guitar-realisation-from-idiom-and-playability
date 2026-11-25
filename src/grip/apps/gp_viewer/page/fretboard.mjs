@@ -77,8 +77,10 @@ function svgElement(tag, attributes, text = null) {
  *     fretboard-mark-<kind>; opacity 0–1, 1 if left out; a finger (1–4) is written inside the dot. Fainter
  *     marks are drawn first, so a stronger mark on the same position shows on top; positions off the neck
  *     are skipped.
+ *   options.onSpotClick: Called with (string, fret) when a spot on the neck is clicked (fret 0 = the string's
+ *     name at the nut); left out = the fretboard isn't clickable.
  */
-function drawFretboard(container, { tuning, highestFret, marks = [] }) {
+export function drawFretboard(container, { tuning, highestFret, marks = [], onSpotClick = null }) {
   const stringCount = tuning.length;
   const nutX = LABEL_WIDTH;
   const endX = nutX + highestFret * FRET_WIDTH;
@@ -134,6 +136,19 @@ function drawFretboard(container, { tuning, highestFret, marks = [] }) {
       svg.append(svgElement('text', { class: `fretboard-finger fretboard-finger-${kind}`, x: fretCentreX(fret), y: y + 3.5 }, finger));
     } else {
       svg.append(svgElement('circle', { class: `fretboard-mark ${colourClass}`, cx: fretCentreX(fret), cy: y, r: MARK_RADIUS, 'fill-opacity': opacity }));
+    }
+  }
+
+  // Click targets on top of everything: one per string and fret, the open string left of the nut
+  if (onSpotClick) {
+    for (let string = 1; string <= stringCount; string += 1) {
+      const y = topY + (string - 1) * STRING_GAP - STRING_GAP / 2;
+      for (let fret = 0; fret <= highestFret; fret += 1) {
+        const x = fret === 0 ? 0 : nutX + (fret - 1) * FRET_WIDTH;
+        const spot = svgElement('rect', { class: 'fretboard-spot', x, y, width: fret === 0 ? nutX : FRET_WIDTH, height: STRING_GAP });
+        spot.addEventListener('click', () => onSpotClick(string, fret));
+        svg.append(spot);
+      }
     }
   }
   container.replaceChildren(svg);

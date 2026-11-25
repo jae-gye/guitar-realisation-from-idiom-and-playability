@@ -3,6 +3,7 @@
 // songs (GP files) and runs.
 // The other files each get what they need from here through one `viewer` object when the page starts:
 //   annotate.mjs         note panel, selecting notes, the edit keys, the Save box
+//   bigram_view.mjs      the Bigrams view: the v2 bigram table one note at a time, marks on bigrams
 //   catalogue_view.mjs   the catalogue view: interval paths, layouts, their family, where they turn up
 //   file_picker.mjs      path box, the Datasets tab (songs / tracks search)
 //   flags.mjs            junk flags: the flag box (song view's top bar, catalogue player)
@@ -17,6 +18,7 @@
 import * as alphaTab from '/alphatab/alphaTab.mjs';
 import { annotationStrokeLetter, choicesToTex } from '/choices_to_tex.mjs';
 import { setupAnnotate } from '/annotate.mjs';
+import { setupBigramView } from '/bigram_view.mjs';
 import { setupCatalogueView } from '/catalogue_view.mjs';
 import { setupFilePicker } from '/file_picker.mjs';
 import { setupFlags } from '/flags.mjs';
@@ -211,9 +213,10 @@ function catalogueRequest() {
   return { catalogue: currentCatalogue(), members_only: stitch.membersOnly() };
 }
 
-/** Which view shows: 'song', 'catalogue' or 'optimiser'. */
+/** Which view shows: 'song', 'catalogue', 'optimiser' or 'bigrams'. */
 function currentMode() {
   if (document.body.classList.contains('catalogue-mode')) return 'catalogue';
+  if (document.body.classList.contains('bigram-mode')) return 'bigrams';
   if (document.body.classList.contains('optimiser-mode')) return 'optimiser';
   return 'song';
 }
@@ -295,6 +298,7 @@ const mixer = setupTrackMixer(viewer);
 const transport = setupTransport(viewer);
 const filePicker = setupFilePicker(viewer);
 const catalogueView = setupCatalogueView(viewer);
+const bigramView = setupBigramView(viewer);
 const stitch = setupStitch(viewer);
 const optimiserView = setupOptimiserView(viewer);
 const pianoRoll = setupPianoRoll(viewer);
@@ -356,6 +360,7 @@ function updatePanels() {
   element('mixer-empty').hidden = Boolean(state.song);
   const hints = {
     catalogue: 'Pick an interval path on the left to play one of its occurrences here.',
+    bigrams: '',
     optimiser: optimiserView.emptyHint(),
     song: 'Pick a file on the left: recent runs, the storage folders, or the datasets.',
   };
@@ -392,7 +397,7 @@ function realisationLabel(realisation) {
 }
 
 function updateTitle() {
-  if (inCatalogueMode()) return;
+  if (inCatalogueMode() || currentMode() === 'bigrams') return;
   const song = state.song?.score;
   const songTitle = song ? [song.artist, song.title].filter(Boolean).join(' — ') || '(untitled)' : null;
   const passageName = shownPassage() && state.run && state.view.kind === 'realisation'
@@ -701,15 +706,16 @@ window.addEventListener('beforeunload', (event) => {
   if (state.annotation?.dirty) event.preventDefault();
 });
 
-// ---- Song view / catalogue view / Optimiser view ----
+// ---- Song view / catalogue view / Optimiser view / Bigrams view ----
 
 /**
- * Show the song view ('song'), the catalogue view ('catalogue') or the Optimiser view ('optimiser'). They share
- * one tab, fretboard and transport: the tab and fretboard move into the catalogue's player slot and back, and
- * each view keeps what it showed. Entering the Optimiser view runs an lr-knob sweep on the song view's bars if needed.
+ * Show the song view ('song'), the catalogue view ('catalogue'), the Optimiser view ('optimiser') or the Bigrams
+ * view ('bigrams'). The first three share one tab, fretboard and transport: the tab and fretboard move into the
+ * catalogue's player slot and back, and each view keeps what it showed. Entering the Optimiser view runs an lr-knob
+ * sweep on the song view's bars if needed. The Bigrams view draws its own fretboard and shows no tab.
  *
  * Args:
- *   view: 'song', 'catalogue' or 'optimiser'.
+ *   view: 'song', 'catalogue', 'optimiser' or 'bigrams'.
  *   redraw: Draw the view's own score now (false when the caller draws something new straight after).
  */
 function setView(view, redraw = true) {
@@ -721,12 +727,15 @@ function setView(view, redraw = true) {
       state.songSideView = null;
     } else if (view === 'catalogue') {
       state.view = state.phrase ? { kind: 'phrase' } : null;
-    } else {
+    } else if (view === 'optimiser') {
       state.view = optimiserView.viewOfSweep();
+    } else {
+      state.view = null;
     }
     state.selection = [];
     api.stop();
     document.body.classList.toggle('catalogue-mode', view === 'catalogue');
+    document.body.classList.toggle('bigram-mode', view === 'bigrams');
     document.body.classList.toggle('optimiser-mode', view === 'optimiser');
     if (view === 'catalogue') element('catalogue-player-slot').append(viewport, element('fretboard-panel'));
     else element('main').append(element('lr-knob-bar'), viewport, element('cost-strip'), element('fretboard-panel'));
@@ -738,7 +747,9 @@ function setView(view, redraw = true) {
   element('mixer-toggle').disabled = view !== 'song';
   element('explorer-toggle').disabled = view !== 'catalogue';
   if (view === 'catalogue') element('song-title').textContent = catalogueView.catalogueName() ?? 'Catalogue';
+  if (view === 'bigrams') element('song-title').textContent = 'Bigrams (optimiser v2, fretting hand)';
   if (redraw) renderView();
+  if (view === 'bigrams') bigramView.enter();
   if (view === 'optimiser' && view !== from) optimiserView.enter();
 }
 

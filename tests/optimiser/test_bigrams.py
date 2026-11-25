@@ -36,6 +36,17 @@ def test_12_14_16_prefers_1_2_4_over_1_3_4():
     assert price(note(1, 14, 3), note(1, 16, 4)).finger_state == "stretch"
 
 
+def test_one_finger_per_fret_is_comfy_everywhere_on_the_neck():
+    # Frets n … n+3 with fingers 1-2-3-4: every pair of fingers free, low on the neck too (the profile's blend
+    # dips under one finger per fret there for the pairs only measured at fret 12)
+    for first_fret in (1, 3, 5, 8, 12, 17):
+        for lower_finger in (1, 2, 3):
+            for upper_finger in range(lower_finger + 1, 5):
+                bigram = price(note(1, first_fret + lower_finger - 1, lower_finger),
+                               note(1, first_fret + upper_finger - 1, upper_finger))
+                assert (bigram.finger_state, bigram.total) == ("comfy", 0.0)
+
+
 def test_same_finger_on_a_new_fret_is_a_hand_shift_of_that_distance():
     bigram = price(note(1, 12, 1), note(1, 15, 1))
     assert bigram.finger_state == "same_finger"

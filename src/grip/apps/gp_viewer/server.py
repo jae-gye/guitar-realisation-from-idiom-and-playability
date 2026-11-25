@@ -5,8 +5,8 @@ The server listens on localhost; on a remote machine, forward the port (e.g. VS 
 This file is the HTTP side only: config, the route table, and sending replies. Each job lives in its
 own module, free of HTTP: datasets.py (song / track search, GP files), storage.py (the storage browser),
 runs.py (optimiser + existing-tool runs), catalogue.py (the catalogue view), flags.py (junk flags),
-annotate.py (reference passages), stitch.py (Stitch), optimiser_view.py (the Optimiser view). The page itself (HTML,
-scripts, styles) lives in page/.
+annotate.py (reference passages), stitch.py (Stitch), optimiser_view.py (the Optimiser view), bigrams.py (the
+Bigrams view). The page itself (HTML, scripts, styles) lives in page/.
 Settings: configs/gp_viewer/server_v0.3.yaml.
 
 Usage: uv run grip-viewer [--config PATH]
@@ -30,6 +30,7 @@ from urllib.parse import parse_qs, quote, urlparse
 import yaml
 
 from grip.apps.gp_viewer.annotate import cut_passage, save_reference
+from grip.apps.gp_viewer.bigrams import BigramModel, MarkStore, load_bigram_model, next_notes, read_fingered_note
 from grip.apps.gp_viewer.catalogue import CatalogueBuild, CatalogueShelf, phrase_fingers
 from grip.apps.gp_viewer.datasets import DatasetIndex, resolve_inside
 from grip.apps.gp_viewer.flags import FlagStore
@@ -114,6 +115,7 @@ class ViewerApp:
     storage: StorageIndex
     catalogues: CatalogueShelf
     flags: FlagStore
+    bigram_marks: MarkStore
 
     @classmethod
     def load(cls, config: dict[str, Any]) -> "ViewerApp":
@@ -130,11 +132,17 @@ class ViewerApp:
                          browser["index_max_age_seconds"]),
             CatalogueShelf(storage_root, config["catalogue"]["builds_kept_open"]),
             FlagStore(config["paths"]["flags_file"]),
+            MarkStore(config["paths"]["bigram_marks_file"]),
         )
 
     @property
     def run_config_path(self) -> Path:
         return self.config["paths"]["optimiser_run_config"]
+
+    @property
+    def bigram_model(self) -> BigramModel:
+        """What the Bigrams view prices with: the guitar, hand profile and cost knobs of its v2 run config."""
+        return load_bigram_model(self.config["paths"]["bigram_run_config"])
 
     @property
     def run_folders(self) -> list[Path]:
@@ -350,6 +358,21 @@ def song_flags(app: ViewerApp, params: dict[str, str]) -> dict[str, Any]:
     return {"gp_path": str(gp_path), "tracks": app.flags.song_flags(str(gp_path))}
 
 
+def bigrams_next(app: ViewerApp, params: dict[str, str]) -> dict[str, Any]:
+    """Every note that can follow ?string=&fret=&finger=, by interval, priced by the fretting hand model
+    (see bigrams.next_notes)."""
+    model = app.bigram_model
+    return next_notes(model, read_fingered_note(params, model.guitar), int(app.config["bigrams"]["largest_interval"]))
+
+
+def bigram_marks(app: ViewerApp, params: dict[str, str]) -> dict[str, Any]:
+    """Jae's marks on bigrams, each next to the model's verdict now (see bigrams.MarkStore.against_the_model),
+    and the guitar the Bigrams view draws."""
+    model = app.bigram_model
+    guitar = {"tuning": list(model.guitar.tuning), "highest_fret": model.guitar.highest_fret}
+    return {**app.bigram_marks.against_the_model(model), "guitar": guitar}
+
+
 GET_ROUTES: dict[str, Callable[[ViewerApp, dict[str, str]], Any]] = {
     "/api/config": page_config,
     "/api/tracks": track_search,
@@ -367,6 +390,8 @@ GET_ROUTES: dict[str, Callable[[ViewerApp, dict[str, str]], Any]] = {
     "/api/catalogue/occurrence": catalogue_occurrence,
     "/api/flags": song_flags,
     "/api/optimiser/cost_knobs": optimiser_cost_knobs,
+    "/api/bigrams/next": bigrams_next,
+    "/api/bigrams/marks": bigram_marks,
 }
 
 
@@ -443,6 +468,15 @@ def optimiser_preset(app: ViewerApp, body: dict[str, Any]) -> dict[str, str]:
     return save_preset(body, app.run_config_path, app.config["paths"]["optimiser_presets_folder"])
 
 
+def set_bigram_mark(app: ViewerApp, body: dict[str, Any]) -> dict[str, Any]:
+    """Mark a bigram comfy, stretch or no (null takes the mark away); body = {"previous", "next", "mark"}.
+    Answers every mark next to the model's verdict, as GET /api/bigrams/marks."""
+    model = app.bigram_model
+    previous, next_note = (read_fingered_note(body.get(name), model.guitar) for name in ("previous", "next"))
+    app.bigram_marks.set_mark(previous, next_note, body.get("mark"))
+    return app.bigram_marks.against_the_model(model)
+
+
 POST_ROUTES: dict[str, Callable[[ViewerApp, dict[str, Any]], Any]] = {
     "/api/optimise": optimise,
     "/api/stitch": stitch,
@@ -453,6 +487,7 @@ POST_ROUTES: dict[str, Callable[[ViewerApp, dict[str, Any]], Any]] = {
     "/api/flags": set_flags,
     "/api/optimiser/lr_knob_sweep": optimiser_lr_knob_sweep,
     "/api/optimiser/preset": optimiser_preset,
+    "/api/bigrams/mark": set_bigram_mark,
 }
 
 

@@ -3,6 +3,7 @@
 # Read by src/grip/apps/gp_viewer/server.py. Paths are relative to the repo root unless they start with ~ or /.
 # v0.2: one dataset → a list of datasets (DadaGP, GOAT, ProgGP), each with its own folder and manifests.
 # v0.3: storage browser (storage_root + browser section) replaces the flat runs folder; catalogue view; junk flags.
+#       + the Bigrams view (2026-11-25): bigram_run_config, bigram_marks_file, the bigrams section.
 version: "0.3"
 
 server:
@@ -42,6 +43,10 @@ paths:
   # Optimiser view presets (knob edits saved from the page); a link into storage, off git. Promoting one to
   # configs/ is done by hand
   optimiser_presets_folder: data/optimiser_presets
+  # The Bigrams view: the v2 run config its bigrams are priced with (guitar, hand profile, cost knobs)
+  bigram_run_config: configs/optimiser/optimiser_run_v2.0.yaml
+  # Jae's marks on bigrams (comfy / stretch / no), set in the Bigrams view: one JSON file, off git
+  bigram_marks_file: ~/storage/grip/calibration/bigram_marks.json
   # alphaTab's browser build, notation font and soundfont (installed by `uv run npm ci`)
   alphatab_dist: node_modules/@coderline/alphatab/dist
 
@@ -72,6 +77,10 @@ catalogue:
   builds_kept_open: 3
   # Tempo an occurrence plays at in the catalogue player (the catalogue tables keep no tempo)
   player_tempo_bpm: 100
+
+bigrams:
+  # The next note is offered from this many semitones below the current note to this many above
+  largest_interval: 12
 
 gp_files:
   # Extensions the file endpoint will serve

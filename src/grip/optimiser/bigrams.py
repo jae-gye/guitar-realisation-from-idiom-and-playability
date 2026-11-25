@@ -4,7 +4,8 @@ A bigram = two notes in a row, each with its string, fret and finger. Its price 
 two fingers, in mm, read against the hand profile's marks for that finger pair (docs/design_spec_v2.md §4):
 - crossed: the fingers would cross, or break the minimum span on one fret → the hand shifts
 - squeeze: closer than one finger per fret → squeeze_per_mm
-- comfy: up to the pair's comfy → free
+- comfy: up to the pair's comfy → free. One finger per fret is always comfy: where the hand profile's blend dips
+  under it (pairs never measured low on the neck), comfy is lifted to it
 - stretch: up to the pair's clean max → stretch_per_mm past comfy, or a hand shift if that's cheaper
 - past clean max: the hand shifts
 Same finger on a new fret: the hand carries it there, a hand shift of that distance.
@@ -145,6 +146,26 @@ def fingers_cross(lower: FingeredNote, upper: FingeredNote) -> bool:
     return lower.position.string - upper.position.string < upper.finger - lower.finger
 
 
+def pair_marks_mm(lower_finger: int, upper_finger: int, lower_fret: float, profile: HandProfile,
+                  costs: FrettingHandCosts, scale_length_mm: float) -> tuple[float, float, float]:
+    """A finger pair's marks at one spot on the neck: (one finger per fret, comfy, clean max), in mm.
+
+    One finger per fret is always comfy (the home shape), so comfy never sits under it, and clean max never under comfy.
+
+    Args:
+        lower_finger: The lower-numbered finger (1–3).
+        upper_finger: The higher-numbered finger (2–4).
+        lower_fret: The lower finger's fret (may be fractional).
+        profile: The player's hand profile.
+        costs: The fretting hand's knobs (reach_from_string).
+        scale_length_mm: Vibrating string length.
+    """
+    one_finger_per_fret = distance_mm(lower_fret, lower_fret + upper_finger - lower_finger, scale_length_mm)
+    comfy, clean_max = pair_span_mm(profile, lower_finger, upper_finger, costs.reach_from_string, lower_fret)
+    comfy = max(comfy, one_finger_per_fret)
+    return one_finger_per_fret, comfy, max(clean_max, comfy)
+
+
 def comfy_spot_for_previous_finger(previous: FingeredNote, next_note: FingeredNote, profile: HandProfile,
                                    costs: FrettingHandCosts, scale_length_mm: float) -> float:
     """The (fractional) fret the previous finger would sit on for the pair to be exactly comfy.
@@ -160,14 +181,14 @@ def comfy_spot_for_previous_finger(previous: FingeredNote, next_note: FingeredNo
 
     # Previous = the higher finger: the next note's finger is the lower one and sets where comfy is measured
     if previous.finger > next_note.finger:
-        comfy, _ = pair_span_mm(profile, next_note.finger, previous.finger, costs.reach_from_string,
-                                next_note.position.fret)
+        _, comfy, _ = pair_marks_mm(next_note.finger, previous.finger, next_note.position.fret, profile, costs,
+                                    scale_length_mm)
         return fret_at_position_mm(next_mm + comfy, scale_length_mm)
 
     # Previous = the lower finger: comfy depends on its own (unknown) spot, so settle it in a few rounds
     spot = float(next_note.position.fret)
     for _ in range(COMFY_SPOT_ROUNDS):
-        comfy, _ = pair_span_mm(profile, previous.finger, next_note.finger, costs.reach_from_string, spot)
+        _, comfy, _ = pair_marks_mm(previous.finger, next_note.finger, spot, profile, costs, scale_length_mm)
         spot = fret_at_position_mm(next_mm - comfy, scale_length_mm)
     return spot
 
@@ -196,8 +217,8 @@ def price_bigram(previous: FingeredNote, next_note: FingeredNote, profile: HandP
     lower, upper = sorted([previous, next_note], key=lambda note: note.finger)
     gap = (fret_position_mm(upper.position.fret, scale_length_mm)
            - fret_position_mm(lower.position.fret, scale_length_mm))
-    comfy, clean_max = pair_span_mm(profile, lower.finger, upper.finger, costs.reach_from_string,
-                                    lower.position.fret)
+    one_finger_per_fret, comfy, clean_max = pair_marks_mm(lower.finger, upper.finger, lower.position.fret, profile,
+                                                          costs, scale_length_mm)
     marks = {"gap_mm": gap, "comfy_mm": comfy, "clean_max_mm": clean_max}
 
     # Crossed: the hand moves so the previous finger lands one finger per fret from the next one
@@ -207,8 +228,6 @@ def price_bigram(previous: FingeredNote, next_note: FingeredNote, profile: HandP
         return BigramPrice("crossed", **marks, hand_shift_mm=moved, hand_shift=hand_shift_cost(moved, costs))
 
     # Squeeze and comfy
-    one_finger_per_fret = distance_mm(lower.position.fret, lower.position.fret + upper.finger - lower.finger,
-                                      scale_length_mm)
     if gap < one_finger_per_fret - GAP_TOLERANCE_MM:
         return BigramPrice("squeeze", **marks, squeeze=(one_finger_per_fret - gap) * costs.squeeze_per_mm)
     if gap <= comfy + GAP_TOLERANCE_MM:
