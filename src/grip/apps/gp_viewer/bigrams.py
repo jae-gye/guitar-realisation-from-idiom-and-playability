@@ -7,6 +7,7 @@ makes it the current note, so a phrase grows note by note.
 Marks = the blind case study (docs/design_spec_v2.md §8): Jae plays a bigram and marks it comfy, stretch or no,
 before seeing the model's verdict. They live in one JSON file on storage, rewritten whole on every change.
 A mark and a verdict agree when: comfy = comfy, stretch = stretch, no = hand_moves.
+A round = a fixed list of bigrams Claude picked for marking, played one at a time in the view's Round mode.
 """
 
 import json
@@ -17,6 +18,8 @@ from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
+
+import yaml
 
 from grip.core.guitar import GuitarSetup, Position, candidate_positions, load_guitar_setup
 from grip.core.hand import HandProfile, load_hand_profile
@@ -123,6 +126,38 @@ def mark_key(previous: FingeredNote, next_note: FingeredNote) -> str:
     return ">".join(f"{note.position.string}:{note.position.fret}:{note.finger}" for note in (previous, next_note))
 
 
+def read_mark_key(key: str) -> tuple[FingeredNote, FingeredNote]:
+    """A bigram's name ("string:fret:finger>string:fret:finger") back into its two notes."""
+    previous, next_note = (FingeredNote(Position(string, fret), finger)
+                           for string, fret, finger in (map(int, note.split(":")) for note in key.split(">")))
+    return previous, next_note
+
+
+def load_round(round_path: Path, guitar: GuitarSetup) -> dict[str, Any]:
+    """A round of the blind case study: the bigrams to mark, in order (configs/gp_viewer/bigram_round_*.yaml).
+
+    Args:
+        round_path: The round file.
+        guitar: The guitar the bigrams must fit.
+
+    Returns:
+        {"name", "bigrams": [{"bigram", "group", "previous", "next"}]}, notes as {"string", "fret", "finger"}.
+        Raises ValueError naming the first bigram that doesn't fit the guitar.
+    """
+    content = yaml.safe_load(Path(round_path).read_text())
+    bigrams = []
+    for entry in content["bigrams"]:
+        try:
+            notes = [read_fingered_note({"string": string, "fret": fret, "finger": finger}, guitar)
+                     for string, fret, finger in (note.split(":") for note in entry["bigram"].split(">"))]
+        except ValueError as error:
+            raise ValueError(f"round bigram {entry['bigram']}: {error}") from None
+        previous, next_note = ({"string": note.position.string, "fret": note.position.fret, "finger": note.finger}
+                               for note in notes)
+        bigrams.append({"bigram": entry["bigram"], "group": entry["group"], "previous": previous, "next": next_note})
+    return {"name": content["name"], "bigrams": bigrams}
+
+
 class MarkStore:
     """The marks file, held in memory and saved after each change (one writer: this server)."""
 
@@ -161,9 +196,7 @@ class MarkStore:
         """
         compared = {}
         for key, record in self.marks.items():
-            previous, next_note = (
-                FingeredNote(Position(string, fret), finger)
-                for string, fret, finger in (map(int, note.split(":")) for note in key.split(">")))
+            previous, next_note = read_mark_key(key)
             price = price_bigram(previous, next_note, model.profile, model.costs, model.guitar.scale_length_mm)
             verdict = verdict_of(price)
             compared[key] = {"mark": record["mark"], "verdict": verdict, "state": price.finger_state,

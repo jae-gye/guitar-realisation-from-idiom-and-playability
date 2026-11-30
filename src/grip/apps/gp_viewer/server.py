@@ -30,7 +30,8 @@ from urllib.parse import parse_qs, quote, urlparse
 import yaml
 
 from grip.apps.gp_viewer.annotate import cut_passage, save_reference
-from grip.apps.gp_viewer.bigrams import BigramModel, MarkStore, load_bigram_model, next_notes, read_fingered_note
+from grip.apps.gp_viewer.bigrams import (BigramModel, MarkStore, load_bigram_model, load_round, next_notes,
+                                        read_fingered_note)
 from grip.apps.gp_viewer.catalogue import CatalogueBuild, CatalogueShelf, phrase_fingers
 from grip.apps.gp_viewer.datasets import DatasetIndex, resolve_inside
 from grip.apps.gp_viewer.flags import FlagStore
@@ -373,6 +374,12 @@ def bigram_marks(app: ViewerApp, params: dict[str, str]) -> dict[str, Any]:
     return {**app.bigram_marks.against_the_model(model), "guitar": guitar}
 
 
+def bigram_round(app: ViewerApp, params: dict[str, str]) -> dict[str, Any]:
+    """The round of bigrams to mark, in order (see bigrams.load_round). Read on every call, so an edited round file
+    shows without a restart."""
+    return load_round(app.config["paths"]["bigram_round"], app.bigram_model.guitar)
+
+
 GET_ROUTES: dict[str, Callable[[ViewerApp, dict[str, str]], Any]] = {
     "/api/config": page_config,
     "/api/tracks": track_search,
@@ -392,6 +399,7 @@ GET_ROUTES: dict[str, Callable[[ViewerApp, dict[str, str]], Any]] = {
     "/api/optimiser/cost_knobs": optimiser_cost_knobs,
     "/api/bigrams/next": bigrams_next,
     "/api/bigrams/marks": bigram_marks,
+    "/api/bigrams/round": bigram_round,
 }
 
 

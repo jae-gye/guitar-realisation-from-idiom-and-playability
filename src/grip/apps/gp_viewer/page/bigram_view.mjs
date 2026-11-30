@@ -10,6 +10,9 @@
 // Pick makes that note the current one, so a phrase grows note by note.
 // Blind = the case study: the model's verdict is hidden and rows aren't sorted by price; mark each bigram
 // comfy / stretch / no, then switch blind off to see where you and the model disagree.
+// Round mode: Claude's picked bigrams (configs/gp_viewer/bigram_round_*.yaml), one at a time, always blind.
+// Each mark saves at once and jumps to the next unmarked one, so a round can stop any time and pick up where it
+// left off. "Results so far" lists where the marks made so far disagree with the model.
 // No strokes yet (the picking hand half of the table isn't built). viewer.mjs calls setupBigramView once at start.
 import { drawFretboard } from '/fretboard.mjs';
 
@@ -43,7 +46,13 @@ const view = {
   marks: {},        // bigram key → { mark, verdict, state, price, agrees }
   counts: { marked: 0, disagree: 0 },
   blind: false,
+  round: null,          // /api/bigrams/round: { name, bigrams: [{ bigram, group, previous, next }] }
+  roundOn: false,       // Round mode shows instead of the browsing
+  roundIndex: 0,        // the round's bigram on show
+  roundResults: false,  // the results table shows
 };
+// Round mode keys (case-insensitive): mnemonic letter + a number on the left hand
+const ROUND_MARK_KEYS = { c: 'comfy', 1: 'comfy', s: 'stretch', 2: 'stretch', n: 'no', 3: 'no' };
 
 /** A bigram's name in the marks file: "string:fret:finger>string:fret:finger". */
 function bigramKey(previous, next) {
@@ -154,8 +163,15 @@ function takeMarks(reply) {
 // ---- Drawing ----
 
 function draw() {
-  drawBoard();
+  element('bigram-view').classList.toggle('round-on', view.roundOn);
+  element('bigram-round').hidden = !view.roundOn;
+  element('bigram-round-toggle').setAttribute('aria-pressed', String(view.roundOn));
   drawControls();
+  if (view.roundOn) {
+    drawRound();
+    return;
+  }
+  drawBoard();
   drawIntervals();
   drawRows();
   drawPhrase();
@@ -295,6 +311,21 @@ function drawRows() {
   table.tBodies[0].replaceChildren(...body);
 }
 
+/** Notes as tab lines: one per string (string 1 on top), then their fingers. */
+function tabLines(notes) {
+  const lines = view.guitar.tuning.map((_, index) => {
+    const cells = notes.map((note) => (note.string === index + 1 ? `-${note.fret}` : '').padEnd(PHRASE_COLUMN_WIDTH, '-'));
+    return `${index + 1} |${cells.join('')}-|`;
+  });
+  lines.push(lineUnderTab(notes, (note) => note.finger));
+  return lines;
+}
+
+/** A line under tab lines: text(note, index) under each note's column. */
+function lineUnderTab(notes, text) {
+  return `   ${notes.map((note, index) => ` ${text(note, index)}`.padEnd(PHRASE_COLUMN_WIDTH)).join('')}`;
+}
+
 /** The phrase as a tab: one line per string (string 1 on top), then fingers, then what each move cost. */
 function drawPhrase() {
   const pane = element('bigram-phrase');
@@ -303,17 +334,150 @@ function drawPhrase() {
     element('bigram-phrase-total').textContent = '';
     return;
   }
-  const lines = view.guitar.tuning.map((_, index) => {
-    const cells = view.phrase.map((note) => (note.string === index + 1 ? `-${note.fret}` : '').padEnd(PHRASE_COLUMN_WIDTH, '-'));
-    return `${index + 1} |${cells.join('')}-|`;
-  });
-  const under = (text) => `   ${view.phrase.map((note, index) => ` ${text(note, index)}`.padEnd(PHRASE_COLUMN_WIDTH)).join('')}`;
-  lines.push(under((note) => note.finger));
-  if (!view.blind) lines.push(under((note, index) => (index === 0 ? '' : note.price.toFixed(1))));
+  const lines = tabLines(view.phrase);
+  if (!view.blind) lines.push(lineUnderTab(view.phrase, (note, index) => (index === 0 ? '' : note.price.toFixed(1))));
   pane.textContent = lines.join('\n');
   const total = view.phrase.reduce((sum, note) => sum + note.price, 0);
   element('bigram-phrase-total').textContent = view.blind ? 'fingers under the tab'
     : `fingers, then what each move costs the fretting hand · total ${total.toFixed(2)}`;
+}
+
+// ---- Round mode ----
+
+function roundBigram() {
+  return view.round?.bigrams[view.roundIndex] ?? null;
+}
+
+function roundMarkOf(entry) {
+  return view.marks[entry.bigram]?.mark ?? null;
+}
+
+/** The first unmarked bigram from index on (wrapping round), or null if every one is marked. */
+function nextUnmarked(index) {
+  const count = view.round.bigrams.length;
+  for (let step = 0; step < count; step += 1) {
+    const candidate = (index + step) % count;
+    if (!roundMarkOf(view.round.bigrams[candidate])) return candidate;
+  }
+  return null;
+}
+
+/** Turn Round mode on (loading the round fresh, opening at the first unmarked bigram) or off. */
+async function setRoundOn(on) {
+  view.roundOn = on;
+  remember('bigramRound', on ? '1' : '0');
+  if (on) {
+    const reply = await (await fetch('/api/bigrams/round')).json();
+    if (reply.error) {
+      view.roundOn = false;
+      element('bigram-marks-summary').textContent = reply.error;
+      return;
+    }
+    view.round = reply;
+    const unmarked = nextUnmarked(0);
+    view.roundIndex = unmarked ?? 0;
+    view.roundResults = unmarked === null;
+  }
+  draw();
+}
+
+/** Mark the bigram on show, then jump to the next unmarked one (or the results once every one is marked). */
+async function setRoundMark(mark) {
+  const entry = roundBigram();
+  if (!entry) return;
+  const reply = await postJson('/api/bigrams/mark', { previous: entry.previous, next: entry.next, mark });
+  if (reply.error) {
+    element('bigram-round-move').textContent = reply.error;
+    return;
+  }
+  takeMarks(reply);
+  const unmarked = nextUnmarked(view.roundIndex + 1);
+  if (unmarked === null) view.roundResults = true;
+  else view.roundIndex = unmarked;
+  draw();
+}
+
+function stepRound(step) {
+  const count = view.round.bigrams.length;
+  view.roundIndex = (view.roundIndex + step + count) % count;
+  draw();
+}
+
+function drawRound() {
+  const entry = roundBigram();
+  if (!entry || !view.guitar) return;
+  const count = view.round.bigrams.length;
+  const marked = view.round.bigrams.filter(roundMarkOf).length;
+  element('bigram-round-progress').textContent = marked === count
+    ? `${view.round.name}: all ${count} marked 🎉`
+    : `${view.round.name}: ${marked} / ${count} marked · showing ${view.roundIndex + 1}`;
+
+  // The bigram: first note faint, second note bright, fingers in the dots
+  const { previous, next } = entry;
+  drawFretboard(element('bigram-fretboard'), {
+    tuning: view.guitar.tuning, highestFret: view.guitar.highest_fret,
+    marks: [{ ...previous, kind: 'previous', opacity: 0.6 }, { ...next, kind: 'current' }],
+    onSpotClick: () => {},
+  });
+  element('bigram-round-move').textContent =
+    `${placeText(previous)} ${FINGER_NAMES[previous.finger]}  →  ${placeText(next)} ${FINGER_NAMES[next.finger]}`;
+  element('bigram-round-tab').textContent = tabLines([previous, next]).join('\n');
+
+  const current = roundMarkOf(entry);
+  const buttons = MARKS.map((mark) => {
+    const button = node('button', { type: 'button', text: mark, title: MARK_TITLES[mark], 'aria-pressed': String(current === mark) });
+    button.onclick = () => setRoundMark(mark);
+    return button;
+  });
+  element('bigram-round-marks').replaceChildren(...buttons);
+  element('bigram-round-results-toggle').setAttribute('aria-pressed', String(view.roundResults));
+  drawRoundResults();
+}
+
+/** Where the round's marks so far disagree with the model: mark, verdict, why. */
+function drawRoundResults() {
+  const pane = element('bigram-round-results');
+  pane.hidden = !view.roundResults;
+  if (!view.roundResults) return;
+  const markedEntries = view.round.bigrams.filter(roundMarkOf);
+  const disagreeing = markedEntries.filter((entry) => !view.marks[entry.bigram].agrees);
+  element('bigram-round-results-summary').textContent =
+    `${markedEntries.length} marked · ${disagreeing.length} where you and the model disagree`;
+  const head = node('tr');
+  for (const header of ['bigram', 'group', 'your mark', 'model', 'why']) head.append(node('th', { text: header }));
+  const rows = disagreeing.map((entry) => {
+    const record = view.marks[entry.bigram];
+    const line = node('tr');
+    const verdict = node('td');
+    verdict.append(node('span', { className: `bigram-verdict verdict-${record.verdict}`, text: VERDICT_LABELS[record.verdict] }));
+    line.append(
+      node('td', { text: `${placeText(entry.previous)} ${FINGER_NAMES[entry.previous.finger]} → ${placeText(entry.next)} ${FINGER_NAMES[entry.next.finger]}` }),
+      node('td', { text: entry.group }), node('td', { text: record.mark }), verdict,
+      node('td', { className: 'hint', text: STATE_LABELS[record.state] }),
+    );
+    return line;
+  });
+  const table = element('bigram-round-results-table');
+  table.tHead.replaceChildren(head);
+  table.tBodies[0].replaceChildren(...rows);
+  table.hidden = !rows.length;
+}
+
+/** c / s / n (or 1 / 2 / 3) mark, ← / → step; only in Round mode, never while typing or with a modifier held. */
+function setupRoundKeys() {
+  document.addEventListener('keydown', (event) => {
+    if (!view.roundOn || !document.body.classList.contains('bigram-mode')) return;
+    if (event.target.closest('input, select, textarea, dialog') || event.ctrlKey || event.metaKey || event.altKey) return;
+    const key = event.key.toLowerCase();
+    const mark = ROUND_MARK_KEYS[key];
+    if (mark) {
+      event.preventDefault();
+      setRoundMark(mark);
+    } else if (key === 'arrowleft' || key === 'arrowright') {
+      event.preventDefault();
+      stepRound(key === 'arrowright' ? 1 : -1);
+    }
+  });
 }
 
 // ---- Page wiring ----
@@ -330,6 +494,10 @@ async function enter() {
     takeMarks(reply);
     try { view.phrase = JSON.parse(recall('bigramPhrase', '[]')); } catch { view.phrase = []; }
     await loadNext();
+    if (recall('bigramRound', '0') === '1') {
+      await setRoundOn(true);
+      return;
+    }
   }
   draw();
 }
@@ -352,5 +520,13 @@ export function setupBigramView(viewer) {
     remember('bigramBlind', view.blind ? '1' : '0');
     draw();
   };
+  element('bigram-round-toggle').onclick = () => setRoundOn(!view.roundOn);
+  element('bigram-round-back').onclick = () => stepRound(-1);
+  element('bigram-round-skip').onclick = () => stepRound(1);
+  element('bigram-round-results-toggle').onclick = () => {
+    view.roundResults = !view.roundResults;
+    draw();
+  };
+  setupRoundKeys();
   return { enter };
 }

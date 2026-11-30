@@ -265,6 +265,28 @@
       <button id="bigram-clear" type="button" disabled title="Empty the phrase">Clear</button>
       <label class="check" title="Hide what the model says and stop sorting by price: mark each bigram before you see its verdict"><input type="checkbox" id="bigram-blind"> blind</label>
       <span id="bigram-marks-summary" class="hint"></span>
+      <button id="bigram-round-toggle" type="button" aria-pressed="false" title="Round mode: mark Claude's picked bigrams one at a time, blind. Stop any time, it picks up where you left off">Round</button>
+    </div>
+    <!-- Round mode: one bigram of the round at a time, blind; marks save on every click -->
+    <div id="bigram-round" hidden>
+      <div id="bigram-round-head">
+        <strong id="bigram-round-progress"></strong>
+        <button id="bigram-round-results-toggle" type="button" aria-pressed="false" title="Where your marks so far disagree with the model">Results so far</button>
+      </div>
+      <div id="bigram-round-card">
+        <div id="bigram-round-move"></div>
+        <pre id="bigram-round-tab" class="mini-tab"></pre>
+        <div id="bigram-round-marks" class="segmented"></div>
+        <div id="bigram-round-steps">
+          <button id="bigram-round-back" type="button" title="The bigram before (←)">← Back</button>
+          <button id="bigram-round-skip" type="button" title="The next bigram, leaving this one unmarked (→)">Skip →</button>
+          <span class="hint">keys: comfy c / 1 · stretch s / 2 · no n / 3 · ← → step</span>
+        </div>
+      </div>
+      <div id="bigram-round-results" hidden>
+        <p id="bigram-round-results-summary" class="hint"></p>
+        <table id="bigram-round-results-table"><thead></thead><tbody></tbody></table>
+      </div>
     </div>
     <div id="bigram-intervals" hidden></div>
     <div id="bigram-body">

@@ -1,0 +1,49 @@
+# Bigram round 1: the blind case study's first round (docs/design_spec_v2.md §8), played in the Bigrams view's
+# Round mode. Read by src/grip/apps/gp_viewer/bigrams.py (load_round). Claude picked these 2026-11-30 where the
+# fretting hand model is least sure; Jae plays each and marks it comfy / stretch / no before seeing the verdict.
+# Bigram = "string:fret:finger>string:fret:finger" (as in the marks file). Fingers 1–4 = index … pinky.
+# Three passes of ~10, each covering every group, so a short go still touches all of them.
+# Groups (shown only in the results, never during the round):
+#   clean_max_edge: just inside / just past the pair's clean max, on string 1 and string 6
+#   low_neck:       one finger per fret and the pairs never measured low on the neck (comfy lifted there)
+#   ring_vs_pinky:  the same move with ring, then with pinky
+#   squeeze:        fingers closer than one finger per fret (priced 0 for now), incl. two fingers on one fret
+#   same_shape:     index → pinky at the same span, at different spots on the neck
+version: "1"
+name: round 1
+
+bigrams:
+  # Pass 1
+  - {bigram: "1:9:1>1:14:4", group: clean_max_edge}
+  - {bigram: "6:12:1>6:17:4", group: clean_max_edge}
+  - {bigram: "6:1:1>6:4:4", group: low_neck}
+  - {bigram: "1:1:3>1:2:4", group: low_neck}
+  - {bigram: "1:12:1>1:15:3", group: ring_vs_pinky}
+  - {bigram: "1:12:1>1:15:4", group: ring_vs_pinky}
+  - {bigram: "1:12:1>1:14:4", group: squeeze}
+  - {bigram: "2:12:1>1:12:2", group: squeeze}
+  - {bigram: "1:5:1>1:9:4", group: same_shape}
+  - {bigram: "1:15:1>1:20:4", group: same_shape}
+  # Pass 2
+  - {bigram: "1:5:1>1:10:4", group: clean_max_edge}
+  - {bigram: "1:12:3>1:14:4", group: clean_max_edge}
+  - {bigram: "1:1:1>1:5:4", group: low_neck}
+  - {bigram: "6:2:2>6:3:3", group: low_neck}
+  - {bigram: "6:1:1>6:3:3", group: low_neck}
+  - {bigram: "6:5:1>6:8:3", group: ring_vs_pinky}
+  - {bigram: "6:5:1>6:8:4", group: ring_vs_pinky}
+  - {bigram: "5:5:1>5:7:4", group: squeeze}
+  - {bigram: "3:12:1>1:12:2", group: squeeze}
+  - {bigram: "6:5:1>6:9:4", group: same_shape}
+  # Pass 3
+  - {bigram: "1:12:1>1:19:4", group: clean_max_edge}
+  - {bigram: "6:12:3>6:14:4", group: clean_max_edge}
+  - {bigram: "1:9:1>1:13:4", group: clean_max_edge}
+  - {bigram: "1:1:3>1:3:4", group: low_neck}
+  - {bigram: "1:1:2>1:3:3", group: low_neck}
+  - {bigram: "1:7:1>1:10:3", group: ring_vs_pinky}
+  - {bigram: "1:7:1>1:10:4", group: ring_vs_pinky}
+  - {bigram: "1:12:1>1:13:3", group: squeeze}
+  - {bigram: "6:12:1>6:16:4", group: same_shape}
+  - {bigram: "1:15:1>1:22:4", group: same_shape}
+  - {bigram: "1:12:1>4:16:4", group: same_shape}

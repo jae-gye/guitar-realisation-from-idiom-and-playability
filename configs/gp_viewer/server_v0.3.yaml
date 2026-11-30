@@ -4,6 +4,7 @@
 # v0.2: one dataset → a list of datasets (DadaGP, GOAT, ProgGP), each with its own folder and manifests.
 # v0.3: storage browser (storage_root + browser section) replaces the flat runs folder; catalogue view; junk flags.
 #       + the Bigrams view (2026-11-25): bigram_run_config, bigram_marks_file, the bigrams section.
+#       + Round mode (2026-11-30): bigram_round.
 version: "0.3"
 
 server:
@@ -47,6 +48,8 @@ paths:
   bigram_run_config: configs/optimiser/optimiser_run_v2.0.yaml
   # Jae's marks on bigrams (comfy / stretch / no), set in the Bigrams view: one JSON file, off git
   bigram_marks_file: ~/storage/grip/calibration/bigram_marks.json
+  # The round the Bigrams view's Round mode walks through: Claude's picks for the blind case study, in order
+  bigram_round: configs/gp_viewer/bigram_round_1.yaml
   # alphaTab's browser build, notation font and soundfont (installed by `uv run npm ci`)
   alphatab_dist: node_modules/@coderline/alphatab/dist
 

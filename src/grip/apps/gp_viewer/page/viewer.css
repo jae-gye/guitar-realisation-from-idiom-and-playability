@@ -352,6 +352,20 @@ body.bigram-mode #entries-toggle, body.bigram-mode #flag-button { display: none;
 .bigram-verdict.verdict-hand_moves { background: #8a8f98; }
 #bigram-phrase-pane { flex: none; display: flex; flex-direction: column; gap: 6px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; max-width: 50%; overflow-x: auto; }
 #bigram-phrase { font-size: 13px; overflow: visible; max-width: none; }
+#bigram-round-toggle[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); }
+/* Round mode: the round card replaces the intervals, rows and phrase */
+#bigram-round { display: flex; flex-direction: column; gap: 10px; }
+#bigram-round[hidden], #bigram-round-results[hidden], #bigram-view.round-on #bigram-intervals, #bigram-view.round-on #bigram-body { display: none; }
+#bigram-view.round-on #bigram-controls > :not(#bigram-round-toggle) { display: none; }
+#bigram-round-head, #bigram-round-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#bigram-round-card { display: flex; flex-direction: column; gap: 10px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 16px; }
+#bigram-round-move { font-size: 15px; }
+#bigram-round-tab { font-size: 14px; margin: 0; }
+#bigram-round-marks button { padding: 8px 22px; font-size: 15px; }
+#bigram-round-marks button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); }
+#bigram-round-results-table { border-collapse: collapse; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); font-size: 13px; }
+#bigram-round-results-table th { text-align: left; font-weight: 500; color: var(--muted); font-size: 12px; }
+#bigram-round-results-table th, #bigram-round-results-table td { padding: 4px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
 
 .mini-tab { margin: 0; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space: pre; color: var(--text); overflow: hidden; width: max-content; max-width: 100%; }
 .path-text { font-family: ui-monospace, monospace; }

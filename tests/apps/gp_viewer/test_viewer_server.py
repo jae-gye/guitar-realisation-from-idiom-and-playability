@@ -21,6 +21,7 @@ import pandas as pd
 import pytest
 import yaml
 
+from grip.apps.gp_viewer.bigrams import load_bigram_model, load_round
 from grip.apps.gp_viewer.server import missing_folders
 from grip.core.paths import repo_root
 
@@ -131,6 +132,14 @@ def write_toy_catalogue(build: Path) -> None:
                                                                    "squash_repeats": True}}})
 
 
+def write_toy_round(path: Path) -> Path:
+    """A two-bigram round for the Bigrams view's Round mode."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(yaml.safe_dump({"version": "test", "name": "toy round", "bigrams": [
+        {"bigram": "1:12:1>1:16:4", "group": "clean_max_edge"}, {"bigram": "6:1:3>6:2:4", "group": "low_neck"}]}))
+    return path
+
+
 def write_toy_midi(path: Path) -> Path:
     """A one-bar MIDI file: four quarter notes, 64 66 68 69, at 120 bpm in 4/4."""
     midi = mido.MidiFile(ticks_per_beat=480)
@@ -186,7 +195,8 @@ def viewer(tmp_path_factory) -> dict[str, Any]:
                   "flags_file": str(folder / "flags/track_flags.json"),
                   "optimiser_presets_folder": str(folder / "presets"),
                   "bigram_run_config": str(BIGRAM_RUN_CONFIG),
-                  "bigram_marks_file": str(folder / "calibration/bigram_marks.json")},
+                  "bigram_marks_file": str(folder / "calibration/bigram_marks.json"),
+                  "bigram_round": str(write_toy_round(folder / "bigram_round.yaml"))},
         "alphatab": {"text_encoding": "windows-1252", "soundfont": "soundfont/sonivox.sf2"},
         "browse_list": {"page_size": 2},
         "browser": {"index_max_age_seconds": 0, "recent_count": 10, "hidden_name_endings": [".gp2tokens2gp.gp5"]},
@@ -658,6 +668,29 @@ def test_mark_a_bigram_then_take_the_mark_away(viewer):
         status, reply = post(viewer, "/api/bigrams/mark", {"previous": previous, "next": next_note, "mark": None})
     assert status == 200 and reply["marked"] == 0
     assert post(viewer, "/api/bigrams/mark", {"previous": previous, "next": comfy_next, "mark": "fine"})[0] == 400
+
+
+def test_round_lists_its_bigrams_in_order_with_their_notes(viewer):
+    status, _, body, _ = get(viewer, "/api/bigrams/round")
+    reply = json.loads(body)
+    assert status == 200 and reply["name"] == "toy round"
+    assert [(entry["bigram"], entry["group"]) for entry in reply["bigrams"]] == [
+        ("1:12:1>1:16:4", "clean_max_edge"), ("6:1:3>6:2:4", "low_neck")]
+    assert reply["bigrams"][1]["previous"] == {"string": 6, "fret": 1, "finger": 3}
+    assert reply["bigrams"][1]["next"] == {"string": 6, "fret": 2, "finger": 4}
+
+
+def test_round_refuses_a_bigram_off_the_guitar(tmp_path):
+    round_path = tmp_path / "round.yaml"
+    round_path.write_text(yaml.safe_dump({"name": "bad", "bigrams": [{"bigram": "7:1:1>1:2:2", "group": "x"}]}))
+    with pytest.raises(ValueError, match="7:1:1>1:2:2"):
+        load_round(round_path, load_bigram_model(BIGRAM_RUN_CONFIG).guitar)
+
+
+def test_the_real_rounds_fit_the_guitar():
+    guitar = load_bigram_model(BIGRAM_RUN_CONFIG).guitar
+    for round_path in sorted((repo_root() / "configs/gp_viewer").glob("bigram_round_*.yaml")):
+        assert load_round(round_path, guitar)["bigrams"]
 
 
 def test_unknown_post_route_is_404(viewer):
